@@ -16,6 +16,8 @@ publication_name: "dress_code"
 - 対処の道具はどれも昔からある。版照合（`If-Match` や条件付き `UPDATE`）、冪等キー、Transactional Outbox、Parallel Change（Expand and Contract）、境界での前提の明示。ただ、個別のやり方として覚えるより「どこに時間が流れているか」で見渡した方が、設計の抜けに気づきやすい。
 - すべての「あいだ」を強いロックや同期処理で閉じる必要はない。取り返しがつかない操作だけ事前に止めて、後から直せるずれは検知と補償で受ける。
 
+![tl;dr](/images/designing-the-gaps-between-states/tldr.png)
+
 # はじめに
 
 こんにちは、Dress Code でプロダクトエンジニアをしている [ないとー](https://x.com/_bwkw_) です！
