@@ -91,6 +91,7 @@ async function approveRequest(requestId: string, approverId: string) {
 でも、承認者が確認画面を開いている数分のあいだに、申請者が金額や利用目的を書き換えていたとしたらどうなるか。承認者は書き換わる前の画面を見てボタンを押したのに、DB 上では書き換わった後の内容が承認済みになります。しかも、どちらも合法な操作なのでエラーは 1 つも出ません。画面で見た値と DB の値がすれ違ったことに、誰も気づかないまま進みます。
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'actorBkg': '#e0f2fe', 'actorBorder': '#0284c7', 'actorTextColor': '#0f172a', 'actorLineColor': '#64748b', 'signalColor': '#3b82f6', 'signalTextColor': '#3b82f6', 'noteBkgColor': '#fef3c7', 'noteBorderColor': '#d97706', 'noteTextColor': '#1e293b'}}}%%
 sequenceDiagram
   participant A as 承認者
   participant DB as サーバー / DB
@@ -149,6 +150,7 @@ async function approveRequest(
 ここで「エラーになったからやり直そう」とそのまま再送すると、決済が二重に走ったり、アカウント発行や通知が 2 通飛んだりします。
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'actorBkg': '#e0f2fe', 'actorBorder': '#0284c7', 'actorTextColor': '#0f172a', 'actorLineColor': '#64748b', 'signalColor': '#3b82f6', 'signalTextColor': '#3b82f6', 'noteBkgColor': '#fef3c7', 'noteBorderColor': '#d97706', 'noteTextColor': '#1e293b'}}}%%
 sequenceDiagram
   participant C as クライアント
   participant S as サーバー
@@ -256,6 +258,7 @@ https://martinfowler.com/bliki/ParallelChange.html
 変更を 3 段階に分けます。
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#e0f2fe', 'primaryBorderColor': '#0284c7', 'primaryTextColor': '#0f172a', 'lineColor': '#64748b'}}}%%
 flowchart LR
   A["1. Expand<br/>旧を残し新を足す<br/>（読み取りは新旧両対応）"] --> B["2. Migrate<br/>既存データを新形式へ移す<br/>（切り戻し可能な状態を維持）"]
   B --> C["3. Contract<br/>旧経路と移行フラグを消し切る"]
