@@ -1,5 +1,5 @@
 ---
-title: "システムが壊れるのは「状態」ではなく、「あいだ」だった"
+title: "システムが壊れるのは「状態」ではなく「あいだ」だった"
 emoji: "⏳"
 type: "tech"
 topics: ["設計", "アーキテクチャ", "分散システム", "AI", "レビュー"]
@@ -13,7 +13,7 @@ publication_name: "dress_code"
 - 型や単体テストが整うと、ある 1 時点の正しい状態はコーディングエージェントでもかなりの精度で書ける。そのぶん目立つようになってきたのが、**処理と処理の「あいだ」に起きるずれ**。1 リクエスト単位では正しく動くので、単体テストを通り抜ける。
 - Pat Helland が書いたように、同時性が成り立つのはトランザクションの内側だけ。画面に表示した値も、通信途中のリクエストも、キューに積んだイベントも、ロックを離れた瞬間にすべて過去のデータになる。
 - 実務でよく踏むずれは、**観測と実行・要求と応答・記録と伝播・移行・外部境界**の 5 つの「あいだ」に整理できる。
-- 対処の道具はどれも昔からある。版照合（`If-Match` や条件付き `UPDATE`）、冪等キー、Transactional Outbox、Parallel Change（Expand and Contract）、境界での前提の明示。ただ、個別のやり方として覚えるより「どこに時間が流れているか」で見渡した方が、設計の抜けに気づきやすい。
+- 対処の道具はどれも昔からある。版照合（`If-Match` や条件付き `UPDATE`）、冪等キー、Transactional Outbox、Parallel Change（Expand and Contract）、境界での前提の明示。ただ、個別のやり方として覚えるより「どこに時間や境界が挟まっているか」で見渡した方が、設計の抜けに気づきやすい。
 - すべての「あいだ」を強いロックや同期処理で閉じる必要はない。取り返しがつかない操作だけ事前に止めて、後から直せるずれは検知と補償で受ける。
 
 ![tl;dr](/images/designing-the-gaps-between-states/tldr.png)
@@ -126,7 +126,7 @@ async function approveRequest(
   );
 
   if (result.rowCount === 0) {
-    // HTTP なら 412 Precondition Failed や 409 Conflict を返し、画面を読み直させる
+    // 対象不在や状態遷移済み、version 不一致のいずれもここに落ちる。HTTP なら 412 / 409 等を返して画面を読み直させる
     throw new StaleVersionError(requestId, expectedVersion);
   }
   return result.rows[0];
@@ -187,6 +187,7 @@ async function createPayout(
       return existing.rows[0].response_body;
     }
 
+    // DB 内の残高移動や、Outbox への支払い指示登録を想定（外部決済 API は tx 外で呼ぶ）
     const payout = await insertPayout(tx, payload);
 
     await tx.query(
@@ -200,7 +201,7 @@ async function createPayout(
 ```
 
 :::message
-同じキーのリクエストが同時に 2 つ飛び込んでくる場面では、上の `SELECT` だけでは両方が素通りします。実運用では `idempotency_keys.key` に一意制約を張り、`INSERT ... ON CONFLICT DO NOTHING` で先に枠を押さえるか、一意制約違反を捕まえて既存結果を返す形にします。
+同じキーのリクエストが同時に 2 つ飛び込んでくる場面では、上の `SELECT` だけでは両方が素通りします。実運用では `idempotency_keys.key` に一意制約を張り、`INSERT ... ON CONFLICT DO NOTHING` で先に枠を押さえておきます。1 つ目がまだ処理中（結果が未確定）のあいだに 2 つ目が来たら `409 Conflict` 等でリトライを促し、確定後に届いたら保存済みの結果を返す形が定石です。
 :::
 
 通信が切れないように頑張るのではなく、**切れる前提で、何度やり直しても同じ結果に着地させる**。ここを押さえておくと、呼び出し側もためらわずにリトライを書けます。
@@ -280,15 +281,15 @@ function readPayload(record: StoredRecord): Payload {
 
 相手のシステムの中では一貫して正しい値でも、境界を越えて自社へ届いた瞬間に、前提が抜け落ちて意味が変わることがあります。わかりやすいのが**日付・時刻・暦**です。
 
-たとえば、外部の人事 SaaS から `"2026-04-01"` やオフセットのない `"2026-04-01T00:00:00"` が届いたとします。これをうっかり `new Date(raw)` に通すと、サーバーの実行環境（多くは UTC）で解釈され、日本時間の組織では入社日が 1 日ずれて `"2026-03-31"` になる、といった事故が静かに起きます。カレンダー上の日付（入社日や誕生日）と、物理的な瞬間（操作ログの時刻）を同じ `Date` 型で扱ってしまうと、変換を挟むたびにタイムゾーンがずれていきます。
+たとえば、外部の人事 SaaS から JST の 0 時を表す `"2026-04-01T00:00:00+09:00"` が届いたとします。これをうっかり `new Date(raw)` に通して UTC（`2026-03-31T15:00:00.000Z`）のまま日付部分だけ切り出すと、入社日が 1 日ずれて `"2026-03-31"` になります。逆に、オフセットのない `"2026-04-01T00:00:00"` は ECMAScript の仕様上サーバーのローカル TZ で解釈される一方、日付だけの `"2026-04-01"` は UTC として解釈されるため、文字列の形ひとつで解釈が割れます。カレンダー上の日付（入社日や誕生日）と、物理的な瞬間（操作ログの時刻）を同じ `Date` 型で扱ってしまうと、変換を挟むたびにタイムゾーンがずれていきます。
 
 ```typescript
-// オフセットのない文字列を、実行環境の TZ 依存で Date にしてしまう
-function parseHireDate(raw: string): Date {
-  return new Date(raw);
+// Date に通して UTC の日付部分を切り出すと、JST 0時が前日にずれる
+function parseHireDate(raw: string): string {
+  return new Date(raw).toISOString().slice(0, 10);
 }
 
-// カレンダー日付と瞬間を分け、必要な前提（組織 TZ）が欠けていれば止める
+// カレンダー日付と瞬間を分け、オフセットや組織 TZ が欠けていれば境界で止める
 type CalendarDate = `${number}-${number}-${number}`; // YYYY-MM-DD
 
 function normalizeExternalHireDate(
@@ -297,6 +298,10 @@ function normalizeExternalHireDate(
 ): CalendarDate {
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
     return raw as CalendarDate;
+  }
+  // オフセットのない日時はどの TZ の時刻か決められないため止める
+  if (!/(?:Z|[+-]\d{2}:\d{2})$/.test(raw)) {
+    throw new AmbiguousDateTimeError(`offset is required: ${raw}`);
   }
   // オフセット付き日時を組織の暦日に落とすには、組織 TZ が要る
   if (!organizationTimeZone) {
